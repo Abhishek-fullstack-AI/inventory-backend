@@ -11,6 +11,10 @@ import {
   getStockReport,
 } from "../controllers/productController.js";
 
+import {
+    getStockReconciliation,
+} from "../controllers/stockReconciliationController.js";
+
 import { authMiddleware } from "../middleware/authMiddleware.js";
 
 
@@ -31,7 +35,9 @@ router.post("/stock", updateStock);
 
 router.get("/stock-history", getStockHistory);
 
-router.get("/stock-reports", getStockReport);  
+router.get("/stock-reports", getStockReport); 
+
+router.get("/stock-reconciliation", getStockReconciliation); 
 
 router.get("/", getProducts);
 
