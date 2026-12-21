@@ -32,12 +32,14 @@ export const registerUser=async(req,res)=>{
 
    const hashedPassword = await bcrypt.hash(password, 10); 
 
-   const newUser = await User.create({
-                  name,
-                  email,
-                  password: hashedPassword,
-                  department:department,
-                  });
+ const newUser = await User.create({
+  name,
+  email,
+  password: hashedPassword,
+  department: department,
+  isAdmin: false,
+  procurement: false,
+});
 
    return res.json(req.body);
 }

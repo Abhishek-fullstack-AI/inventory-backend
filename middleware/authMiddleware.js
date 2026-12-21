@@ -1,13 +1,13 @@
 
 import admin from "../config/firebaseAdmin.js";
+import User from "../models/userModel.js";
 
 export const authMiddleware = async (req, res, next) => {
-  
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({
-      error: "Not authorized. Please login.",
+      error: "Not authorized. Please login."
     });
   }
 
@@ -16,42 +16,49 @@ export const authMiddleware = async (req, res, next) => {
   try {
     const decodedToken = await admin.verifyIdToken(token);
 
-    // Firebase UID identifies the authenticated user
+    req.user = {
+      id: decodedToken.uid,
+      uid: decodedToken.uid,
+      email: decodedToken.email,
+      emailVerified: decodedToken.email_verified,
+    };
 
-    //Firebase includes email_verified in its decoded ID token
-    //We're now storing that status in req.user.emailVerified so our backend can check it.
+    // Allow unverified Firebase users only during registration
+    if (
+      !req.user.emailVerified &&
+      req.originalUrl.includes("/registerUser")
+    ) {
+      return next();
+    }
 
-  req.user = {
-  id: decodedToken.uid,
-  uid: decodedToken.uid,
-  email: decodedToken.email,
-  emailVerified: decodedToken.email_verified,
-};
+    if (!req.user.emailVerified) {
+      return res.status(403).json({
+        error: "Please verify your email before accessing this feature."
+      });
+    }
 
-//backend now blocks unverified users from protected API routes, while allowing the initial registration request.
+    // Load the corresponding MongoDB user
+    const dbUser = await User.findOne({
+      email: req.user.email
+    }).select("-password");
 
-   // Allow unverified users to register their profile.
-if (
-  !req.user.emailVerified &&
-  req.originalUrl.includes("/registerUser")
-) {
-  return next();
-}
+    if (!dbUser) {
+      return res.status(404).json({
+        error: "User not found in the inventory database."
+      });
+    }
 
-// Block unverified users from other protected API routes.
-if (!req.user.emailVerified) {
-  return res.status(403).json({
-    error: "Please verify your email before accessing this feature.",
-  });
-}
+    //Verified Users also get their MongoDB user profile which they pass on to adminMiddleware and departmentMiddleware using next()
 
-next();
+    req.dbUser = dbUser;
+
+    next();
 
   } catch (err) {
-    console.error("Firebase token verification failed:", err.message);
+    console.error("Authentication failed:", err.message);
 
     return res.status(401).json({
-      error: "Invalid or expired Firebase token.",
+      error: "Invalid or expired Firebase token."
     });
   }
 };

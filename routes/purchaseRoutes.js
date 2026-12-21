@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -9,15 +8,38 @@ import {
 } from "../controllers/purchaseController.js";
 
 import { authMiddleware } from "../middleware/authMiddleware.js";
+import { departmentMiddleware } from "../middleware/departmentMiddleware.js";
 
 const router = express.Router();
 
 router.use(authMiddleware);
 
-router.get("/", getPurchases);                  //endpoint /api/purchases
-router.post("/", createPurchase);               //endpoint /api/purchases
-router.put("/:id/status", updatePurchaseStatus);  //endpoint /api/purchases/:id/status
+// View purchases
+router.get(
+  "/",
+  departmentMiddleware("Procurement", "Accounts"),
+  getPurchases
+);
 
-router.get("/reports",getPurchaseReport);  // endpoint /api/purchases/reports
+// Create purchase
+router.post(
+  "/",
+  departmentMiddleware("Procurement"),
+  createPurchase
+);
+
+// Update purchase status
+router.put(
+  "/:id/status",
+  departmentMiddleware("Procurement"),
+  updatePurchaseStatus
+);
+
+// Purchase reports
+router.get(
+  "/reports",
+  departmentMiddleware("Procurement", "Accounts"),
+  getPurchaseReport
+);
 
 export default router;
