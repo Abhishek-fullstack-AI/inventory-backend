@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -11,35 +12,53 @@ import {
 import { getCustomerReport } from "../controllers/customerReportController.js";
 
 import { authMiddleware } from "../middleware/authMiddleware.js";
+import { departmentMiddleware } from "../middleware/departmentMiddleware.js";
+import { adminMiddleware } from "../middleware/adminMiddleware.js";
 
 const router = express.Router();
 
 router.use(authMiddleware);
 
-//Express checks routes in the order they are registered.
-//If we place dynamic routes like /:id before static routes /reports then Express may match "reports" as the :id parameter.
-//getCustomerById will be called
-// So req.params.id = "reports". If your controller tries to find a customer using findById("reports"). 
-//MongoDB will throw a CastError because "reports" is not a valid ObjectId.
-//So static routes should come before dynamic ones
-//This prevents static route names from being interpreted as IDs.
+// Customer reports – Admin, Sales and Accounts
+router.get(
+  "/reports",
+  departmentMiddleware("Sales", "Accounts"),
+  getCustomerReport
+);
 
+// Get all customers – Admin, Sales, Accounts and Management
+router.get(
+  "/",
+  departmentMiddleware("Sales", "Accounts", "Management"),
+  getCustomers
+);
 
-router.get("/reports", getCustomerReport);  //GET /api/customers/reports  New API Endpoint
+// Get a single customer – Admin, Sales, Accounts and Management
+router.get(
+  "/:id",
+  departmentMiddleware("Sales", "Accounts", "Management"),
+  getCustomerById
+);
 
-// Get all customers
-router.get("/", getCustomers);
+// Add a customer – Admin and Sales
+router.post(
+  "/",
+  departmentMiddleware("Sales"),
+  addCustomer
+);
 
-// Get a single customer
-router.get("/:id", getCustomerById);
+// Update a customer – Admin and Sales
+router.put(
+  "/:id",
+  departmentMiddleware("Sales"),
+  updateCustomer
+);
 
-// Add a customer
-router.post("/", addCustomer);
-
-// Update a customer
-router.put("/:id", updateCustomer);
-
-// Delete a customer
-router.delete("/:id", deleteCustomer);
+// Delete a customer – Admin only
+router.delete(
+  "/:id",
+  adminMiddleware,
+  deleteCustomer
+);
 
 export default router;
