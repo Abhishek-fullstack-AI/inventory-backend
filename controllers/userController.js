@@ -203,6 +203,7 @@ export const getAllUsers = async (req, res) => {
 };
 
 // Admin: Change User Department
+
 export const updateUserDepartment = async (req, res) => {
   try {
     const { id } = req.params;
@@ -211,6 +212,13 @@ export const updateUserDepartment = async (req, res) => {
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         error: "Invalid user ID.",
+      });
+    }
+
+    // Prevent Admin from changing their own department
+    if (req.dbUser._id.toString() === id) {
+      return res.status(403).json({
+        error: "You cannot change your own department.",
       });
     }
 
@@ -245,6 +253,7 @@ export const updateUserDepartment = async (req, res) => {
     });
   }
 };
+
 
 // Admin: Activate / Deactivate User
 export const updateUserStatus = async (req, res) => {
