@@ -44,6 +44,11 @@ const userSchema = mongoose.Schema({
        default:false,
 
     },
+    isActive: {
+        type: Boolean,
+        required: true,
+        default: true,
+},
     procurement:{
 
        type:Boolean,

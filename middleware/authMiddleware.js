@@ -50,6 +50,14 @@ export const authMiddleware = async (req, res, next) => {
 
     //Verified Users also get their MongoDB user profile which they pass on to adminMiddleware and departmentMiddleware using next()
 
+   // Block deactivated users
+    
+    if (!dbUser.isActive) {
+      return res.status(403).json({
+        error: "Your account has been deactivated. Please contact the administrator."
+      });
+    }
+
     req.dbUser = dbUser;
 
     next();

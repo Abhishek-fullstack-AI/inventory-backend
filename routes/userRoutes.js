@@ -1,39 +1,67 @@
-import express from 'express';
 
-import { registerUser, signIn , logoutUser, getCurrentUser } from '../controllers/userController.js';
+import express from "express";
+
+import {
+  registerUser,
+  signIn,
+  logoutUser,
+  getCurrentUser,
+  getAllUsers,
+  updateUserDepartment,
+  updateUserStatus,
+  updateUserAdmin,
+} from "../controllers/userController.js";
 
 import { authMiddleware } from "../middleware/authMiddleware.js";
+import { adminMiddleware } from "../middleware/adminMiddleware.js";
 
 const router = express.Router();
 
-//registerUser and signIn are not protected routes
+// Registration and legacy sign-in
+router.post("/registerUser", authMiddleware, registerUser);
+router.post("/signIn", signIn);
 
-router.post('/registerUser', authMiddleware, registerUser);
+// Current user profile
+router.get("/currentUser", authMiddleware, getCurrentUser);
 
-router.post('/signIn', signIn);
-
-
-//a protected route for testing purpose
-
-router.get('/protected', authMiddleware, (req,res)=>{
-
-	// if no valid JWT , the middleware returns 401 Unauthorized and the protected route never executes
-	//next() inside middleware does not execute so res.json() does not execute either
-
-	res.json({
-       message:"You are authenticated!",
-       user: req.user
-	});
-
+// Authentication test route
+router.get("/protected", authMiddleware, (req, res) => {
+  res.json({
+    message: "You are authenticated!",
+    user: req.user,
+  });
 });
 
+// Admin-only User Management routes
+router.get(
+  "/",
+  authMiddleware,
+  adminMiddleware,
+  getAllUsers
+);
 
-//authMiddleware protects /currentUser. Only users with a valid JWT can access it.
+router.patch(
+  "/:id/department",
+  authMiddleware,
+  adminMiddleware,
+  updateUserDepartment
+);
 
-router.get("/currentUser", authMiddleware, getCurrentUser);  
+router.patch(
+  "/:id/status",
+  authMiddleware,
+  adminMiddleware,
+  updateUserStatus
+);
 
+router.patch(
+  "/:id/admin",
+  authMiddleware,
+  adminMiddleware,
+  updateUserAdmin
+);
 
-
-router.post('/signOut', logoutUser);
+// Logout
+router.post("/signOut", logoutUser);
 
 export default router;

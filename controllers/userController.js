@@ -1,130 +1,137 @@
-import User from "../models/userModel.js"; 
+
+import User from "../models/userModel.js";
+import mongoose from "mongoose";
 import generateToken from "../utils/generateToken.js";
-import bcrypt from "bcryptjs"; 
+import bcrypt from "bcryptjs";
 
-export const registerUser=async(req,res)=>{
+const allowedDepartments = [
+  "Management",
+  "Accounts",
+  "Procurement",
+  "Warehouse",
+  "Production",
+  "Maintenance",
+  "Sales",
+];
 
-   try {
-
-    const { name,email,password,department } = req.body;
-
-    //req.user.email is the email associated with the authenticated Firebase account
+// Register User
+export const registerUser = async (req, res) => {
+  try {
+    const { name, email, password, department } = req.body;
 
     if (
-  !req.user?.email ||
-  req.user.email.toLowerCase() !== email.trim().toLowerCase()
-) {
-  return res.status(403).json({
-    error: "Registration email does not match the Firebase account.",
-  });
-}
-
-   const existUser = await User.findOne({email}).exec();
-
-   if (existUser)
-   {
-   	 return res.status(401).json({
-
-   	 	error: "User already exists."
-   	 });
-
-   }
-
-   const hashedPassword = await bcrypt.hash(password, 10); 
-
- const newUser = await User.create({
-  name,
-  email,
-  password: hashedPassword,
-  department: department,
-  isAdmin: false,
-  procurement: false,
-});
-
-   return res.json(req.body);
-}
-catch(err)
-{
-
-   console.log(err);
-
-   return res.status(500).json({
-
-      error: err.message
-
-   });
-
-}
-
-}
-
-export const signIn=async(req,res)=>{
-
-   try{
-
-     const { email, password } = req.body;
-
-     const user = await User.findOne({email});
-
-     console.log("USER FOUND:", user);
-
-     if (user && await bcrypt.compare(password, user.password))
-     {
-
-       const token = generateToken(user._id);  
-       
-       //lax blocks most cross-site cookie requests, browser restricts cross-site sending of JWT cookie
-       //This helps protect application against CSRF (Cross-Site Request Forgery) attacks.     
-
-
-// Return the JWT in the response body
-// The frontend will store it and send it in the Authorization header
-
-
-       res.json({
-
-         _id: user.id,
-         name: user.name,
-         email:user.email,
-         department: user.department,
-         isAdmin: user.isAdmin,
-         procurement: user.procurement,
-         token: token,
-       });
-
-     }
-     else
-     {
-
-     return res.status(401).json({
-        error: "Invalid Email and Password !!"
+      !req.user?.email ||
+      !email ||
+      req.user.email.toLowerCase() !== email.trim().toLowerCase()
+    ) {
+      return res.status(403).json({
+        error: "Registration email does not match the Firebase account.",
       });
+    }
 
-     }
+    if (!name || !password || !department) {
+      return res.status(400).json({
+        error: "Please provide all required registration fields.",
+      });
+    }
 
-   }
-   catch(err)
-   {
-     
-       console.log(err);
+    if (!allowedDepartments.includes(department)) {
+      return res.status(400).json({
+        error: "Invalid department.",
+      });
+    }
 
-       return res.status(500).json({
-          error: err.message
-       });
-   }
-}
+    const normalizedEmail = email.trim().toLowerCase();
 
+    const existUser = await User.findOne({
+      email: normalizedEmail,
+    });
 
-export const logoutUser = async (req, res) => {
+    if (existUser) {
+      return res.status(409).json({
+        error: "User already exists.",
+      });
+    }
 
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const newUser = await User.create({
+      name,
+      email: normalizedEmail,
+      password: hashedPassword,
+      department,
+      isAdmin: false,
+      isActive: true,
+      procurement: false,
+    });
+
+    return res.status(201).json({
+      message: "User registered successfully.",
+      user: {
+        _id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        department: newUser.department,
+        isAdmin: newUser.isAdmin,
+        isActive: newUser.isActive,
+      },
+    });
+
+  } catch (err) {
+    console.error("Registration error:", err);
+
+    return res.status(500).json({
+      error: err.message,
+    });
+  }
+};
+
+// Sign In
+export const signIn = async (req, res) => {
   try {
+    const { email, password } = req.body;
 
-   //the logout function replace that cookie with an empty value and an expiry date in the past
+    const user = await User.findOne({
+      email: email?.trim().toLowerCase(),
+    });
 
-   //the browser removes the JWT cookie
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({
+        error: "Invalid Email and Password.",
+      });
+    }
 
-    //clearCookie explicitly tells Express explicitly to clear the cookie
+    if (!user.isActive) {
+      return res.status(403).json({
+        error: "Your account has been deactivated.",
+      });
+    }
 
+    const token = generateToken(user._id);
+
+    return res.json({
+      _id: user.id,
+      name: user.name,
+      email: user.email,
+      department: user.department,
+      isAdmin: user.isAdmin,
+      isActive: user.isActive,
+      procurement: user.procurement,
+      token,
+    });
+
+  } catch (err) {
+    console.error("Sign in error:", err);
+
+    return res.status(500).json({
+      error: err.message,
+    });
+  }
+};
+
+// Logout
+export const logoutUser = async (req, res) => {
+  try {
     res.cookie("token", "", {
       httpOnly: true,
       expires: new Date(0),
@@ -132,56 +139,229 @@ export const logoutUser = async (req, res) => {
       secure: false,
     });
 
-    console.log("Logout successful");
-
     return res.json({
-      message: "Logout successful"
+      message: "Logout successful",
     });
 
-
-  } 
-  catch (err) {
-
-    console.log(err);
+  } catch (err) {
+    console.error("Logout error:", err);
 
     return res.status(500).json({
-      error: err.message
+      error: err.message,
     });
-
   }
-
 };
 
-
-
+// Get Current User
 export const getCurrentUser = async (req, res) => {
   try {
-    // Find the existing MongoDB user using the verified Firebase email
     const user = await User.findOne({
-      email: req.user.email
+      email: req.user.email,
     }).select("-password");
 
     if (!user) {
       return res.status(404).json({
-        error: "User not found in the inventory database."
+        error: "User not found in the inventory database.",
       });
     }
 
-    // Return the existing inventory user details
     return res.json({
       _id: user._id,
       name: user.name,
       email: user.email,
       department: user.department,
       isAdmin: user.isAdmin,
-      procurement: user.procurement
+      isActive: user.isActive,
+      procurement: user.procurement,
     });
 
   } catch (err) {
     console.error("Get current user error:", err);
 
     return res.status(500).json({
-      error: err.message
+      error: err.message,
+    });
+  }
+};
+
+// Admin: Get All Users
+export const getAllUsers = async (req, res) => {
+  try {
+    const users = await User.find({})
+      .select("-password")
+      .sort({ createdAt: -1 });
+
+    return res.json(users);
+
+  } catch (err) {
+    console.error("Get all users error:", err);
+
+    return res.status(500).json({
+      error: err.message,
+    });
+  }
+};
+
+// Admin: Change User Department
+export const updateUserDepartment = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { department } = req.body;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        error: "Invalid user ID.",
+      });
+    }
+
+    if (!allowedDepartments.includes(department)) {
+      return res.status(400).json({
+        error: "Invalid department.",
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      id,
+      { department },
+      { new: true, runValidators: true }
+    ).select("-password");
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found.",
+      });
+    }
+
+    return res.json({
+      message: "User department updated successfully.",
+      user,
+    });
+
+  } catch (err) {
+    console.error("Update department error:", err);
+
+    return res.status(500).json({
+      error: err.message,
+    });
+  }
+};
+
+// Admin: Activate / Deactivate User
+export const updateUserStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isActive } = req.body;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        error: "Invalid user ID.",
+      });
+    }
+
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        error: "isActive must be true or false.",
+      });
+    }
+
+    const user = await User.findById(id);
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found.",
+      });
+    }
+
+    // Prevent deactivation of the last active Admin
+    if (user.isAdmin && user.isActive && !isActive) {
+      const activeAdminCount = await User.countDocuments({
+        isAdmin: true,
+        isActive: true,
+      });
+
+      if (activeAdminCount <= 1) {
+        return res.status(400).json({
+          error: "The last active Admin account cannot be deactivated.",
+        });
+      }
+    }
+
+    user.isActive = isActive;
+    await user.save();
+
+    const safeUser = await User.findById(id).select("-password");
+
+    return res.json({
+      message: `User ${isActive ? "activated" : "deactivated"} successfully.`,
+      user: safeUser,
+    });
+
+  } catch (err) {
+    console.error("Update user status error:", err);
+
+    return res.status(500).json({
+      error: err.message,
+    });
+  }
+};
+
+// Admin: Grant / Revoke Admin Privileges
+export const updateUserAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isAdmin } = req.body;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        error: "Invalid user ID.",
+      });
+    }
+
+    if (typeof isAdmin !== "boolean") {
+      return res.status(400).json({
+        error: "isAdmin must be true or false.",
+      });
+    }
+
+    const user = await User.findById(id);
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found.",
+      });
+    }
+
+    // Prevent removal of the last active Admin
+    if (user.isAdmin && user.isActive && !isAdmin) {
+      const activeAdminCount = await User.countDocuments({
+        isAdmin: true,
+        isActive: true,
+      });
+
+      if (activeAdminCount <= 1) {
+        return res.status(400).json({
+          error: "The last active Admin cannot lose Admin privileges.",
+        });
+      }
+    }
+
+    user.isAdmin = isAdmin;
+    await user.save();
+
+    const safeUser = await User.findById(id).select("-password");
+
+    return res.json({
+      message: isAdmin
+        ? "Admin privileges granted successfully."
+        : "Admin privileges revoked successfully.",
+      user: safeUser,
+    });
+
+  } catch (err) {
+    console.error("Update Admin privileges error:", err);
+
+    return res.status(500).json({
+      error: err.message,
     });
   }
 };
