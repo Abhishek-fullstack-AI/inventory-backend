@@ -18,7 +18,7 @@ import { adminMiddleware } from "../middleware/adminMiddleware.js";
 const router = express.Router();
 
 // Registration and legacy sign-in
-router.post("/registerUser", authMiddleware, registerUser);
+//router.post("/registerUser", authMiddleware, registerUser);
 router.post("/signIn", signIn);
 
 // Current user profile
