@@ -1,8 +1,12 @@
-
 import User from "../models/userModel.js";
 import mongoose from "mongoose";
 import generateToken from "../utils/generateToken.js";
 import bcrypt from "bcryptjs";
+
+import auth from "../config/firebaseAdmin.js";
+import { randomBytes } from "crypto";
+
+import transporter from "../config/emailConfig.js";
 
 const allowedDepartments = [
   "Management",
@@ -85,6 +89,164 @@ export const registerUser = async (req, res) => {
     });
   }
 };
+
+
+// Admin: Create Employee User
+
+// Admin: Create Employee User
+export const createUserByAdmin = async (req, res) => {
+  let firebaseUser = null;
+  let newUser = null;
+
+  try {
+    const { name, email, department } = req.body;
+
+    // Validate required fields
+    if (!name?.trim() || !email?.trim() || !department) {
+      return res.status(400).json({
+        error: "Name, email and department are required.",
+      });
+    }
+
+    // Validate department
+    if (!allowedDepartments.includes(department)) {
+      return res.status(400).json({
+        error: "Invalid department.",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check MongoDB for existing user
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        error: "A user with this email already exists.",
+      });
+    }
+
+    // Check Firebase for existing account
+    try {
+      await auth.getUserByEmail(normalizedEmail);
+
+      return res.status(409).json({
+        error: "A Firebase account with this email already exists.",
+      });
+    } catch (err) {
+      if (err.code !== "auth/user-not-found") {
+        throw err;
+      }
+    }
+
+    // Generate temporary password
+    const temporaryPassword = randomBytes(32).toString("hex");
+
+    // Create Firebase account
+    firebaseUser = await auth.createUser({
+      email: normalizedEmail,
+      password: temporaryPassword,
+      displayName: name.trim(),
+      emailVerified: false,
+    });
+
+    // Generate password reset link
+    const passwordResetLink =
+      await auth.generatePasswordResetLink(normalizedEmail);
+
+    // Generate email verification link
+    const emailVerificationLink =
+      await auth.generateEmailVerificationLink(normalizedEmail);
+
+    // Create MongoDB password hash
+    const hashedPassword = await bcrypt.hash(
+      temporaryPassword,
+      10
+    );
+
+    // Create MongoDB user
+    newUser = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password: hashedPassword,
+      department,
+      isAdmin: false,
+      isActive: true,
+      procurement: false,
+    });
+
+    // Send onboarding email
+    await transporter.sendMail({
+      from: `"Inventory & Business Management System" <${process.env.EMAIL_USER}>`,
+      to: normalizedEmail,
+      subject: "Your Employee Account - Inventory & Business Management System",
+
+      text: `
+Hello ${name.trim()},
+
+Your employee account has been created successfully.
+
+Department: ${department}
+
+Step 1: Set your account password using this link:
+
+${passwordResetLink}
+
+Step 2: Verify your email address using this link:
+
+${emailVerificationLink}
+
+After completing both steps, you can log in to the Inventory & Business Management System.
+
+If you did not expect this email, please contact your administrator.
+
+Regards,
+Inventory & Business Management System
+      `,
+    });
+
+    return res.status(201).json({
+      message: "Employee account created and onboarding email sent successfully.",
+      user: {
+        _id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        department: newUser.department,
+        isAdmin: newUser.isAdmin,
+        isActive: newUser.isActive,
+      },
+    });
+
+  } catch (err) {
+    console.error("Admin user creation error:", err);
+
+    // Roll back MongoDB record if created
+    if (newUser) {
+      try {
+        await User.findByIdAndDelete(newUser._id);
+      } catch (deleteError) {
+        console.error("MongoDB rollback error:", deleteError);
+      }
+    }
+
+    // Roll back Firebase account if created
+    if (firebaseUser) {
+      try {
+        await auth.deleteUser(firebaseUser.uid);
+      } catch (deleteError) {
+        console.error("Firebase rollback error:", deleteError);
+      }
+    }
+
+    return res.status(500).json({
+      error: "Unable to create employee account or send onboarding email.",
+    });
+  }
+};
+
+
 
 // Sign In
 export const signIn = async (req, res) => {

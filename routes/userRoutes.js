@@ -10,6 +10,7 @@ import {
   updateUserDepartment,
   updateUserStatus,
   updateUserAdmin,
+  createUserByAdmin
 } from "../controllers/userController.js";
 
 import { authMiddleware } from "../middleware/authMiddleware.js";
@@ -19,6 +20,15 @@ const router = express.Router();
 
 // Registration and legacy sign-in
 //router.post("/registerUser", authMiddleware, registerUser);
+
+// Admin: Create Employee
+router.post(
+  "/admin/createUser",
+  authMiddleware,
+  adminMiddleware,
+  createUserByAdmin
+);
+
 router.post("/signIn", signIn);
 
 // Current user profile
