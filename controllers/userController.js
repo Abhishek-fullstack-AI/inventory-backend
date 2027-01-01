@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import auth from "../config/firebaseAdmin.js";
 import { randomBytes } from "crypto";
 
-import transporter from "../config/emailConfig.js";
+// import transporter from "../config/emailConfig.js";
 
 const allowedDepartments = [
   "Management",
@@ -91,7 +91,6 @@ export const registerUser = async (req, res) => {
 };
 
 
-// Admin: Create Employee User
 
 // Admin: Create Employee User
 export const createUserByAdmin = async (req, res) => {
@@ -135,6 +134,7 @@ export const createUserByAdmin = async (req, res) => {
       return res.status(409).json({
         error: "A Firebase account with this email already exists.",
       });
+
     } catch (err) {
       if (err.code !== "auth/user-not-found") {
         throw err;
@@ -151,14 +151,6 @@ export const createUserByAdmin = async (req, res) => {
       displayName: name.trim(),
       emailVerified: false,
     });
-
-    // Generate password reset link
-    const passwordResetLink =
-      await auth.generatePasswordResetLink(normalizedEmail);
-
-    // Generate email verification link
-    const emailVerificationLink =
-      await auth.generateEmailVerificationLink(normalizedEmail);
 
     // Create MongoDB password hash
     const hashedPassword = await bcrypt.hash(
@@ -177,38 +169,8 @@ export const createUserByAdmin = async (req, res) => {
       procurement: false,
     });
 
-    // Send onboarding email
-    await transporter.sendMail({
-      from: `"Inventory & Business Management System" <${process.env.EMAIL_USER}>`,
-      to: normalizedEmail,
-      subject: "Your Employee Account - Inventory & Business Management System",
-
-      text: `
-Hello ${name.trim()},
-
-Your employee account has been created successfully.
-
-Department: ${department}
-
-Step 1: Set your account password using this link:
-
-${passwordResetLink}
-
-Step 2: Verify your email address using this link:
-
-${emailVerificationLink}
-
-After completing both steps, you can log in to the Inventory & Business Management System.
-
-If you did not expect this email, please contact your administrator.
-
-Regards,
-Inventory & Business Management System
-      `,
-    });
-
     return res.status(201).json({
-      message: "Employee account created and onboarding email sent successfully.",
+      message: "Employee account created successfully.",
       user: {
         _id: newUser._id,
         name: newUser.name,
@@ -241,10 +203,12 @@ Inventory & Business Management System
     }
 
     return res.status(500).json({
-      error: "Unable to create employee account or send onboarding email.",
+      error: "Unable to create employee account.",
     });
   }
 };
+
+
 
 
 

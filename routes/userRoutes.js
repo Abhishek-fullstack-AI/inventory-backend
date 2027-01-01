@@ -22,6 +22,9 @@ const router = express.Router();
 //router.post("/registerUser", authMiddleware, registerUser);
 
 // Admin: Create Employee
+
+//When the admin submits the add new employee form frontend will call backend POST /api/users/admin/createUser
+//The backend will create the Firebase and MongoDB user accounts and send the onboarding email.
 router.post(
   "/admin/createUser",
   authMiddleware,
